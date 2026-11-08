@@ -6,9 +6,10 @@ import { CloseIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * 언더라인 입력 — node 277:6086(빈 상태) · 277:5928(포커스) · 277:8177(입력 완료)
- * 시안의 라벨은 값이 없을 때 입력 자리에 있다가, 포커스·입력 시 12px로 위로 올라간다.
- * 값이 있으면 오른쪽에 지우기(✕)가 붙는다.
+ * Line_Textfield — 컴포넌트 가이드 / Guideline : Textfield (node 349:13181)
+ * 60px(라벨 17 + 간격 4 + 입력 38). 라벨은 값이 없을 때 입력 자리에 있다가,
+ * 포커스·입력 시 14px로 위로 올라간다. 밑줄은 기본 line, 포커스 시 ink.
+ * 값이 있으면 오른쪽에 24px 지우기(✕)가 붙는다.
  */
 export function TextField({
   label,
@@ -30,7 +31,8 @@ export function TextField({
   return (
     <div
       className={cn(
-        "relative h-[45px] w-full border-b border-line bg-white",
+        "relative h-[60px] w-full border-b bg-white transition-colors",
+        focused ? "border-ink" : "border-line",
         className,
       )}
     >
@@ -39,7 +41,7 @@ export function TextField({
         className={cn(
           "pointer-events-none absolute left-0 text-muted transition-all",
           floating
-            ? "top-[2px] text-[12px]"
+            ? "top-0 text-[14px]"
             : "top-1/2 -translate-y-1/2 text-[16px]",
         )}
       >
@@ -61,7 +63,7 @@ export function TextField({
         className={cn(
           "absolute inset-x-0 w-full bg-transparent pr-6 text-[16px] text-ink outline-none",
           // 라벨이 올라가면 입력은 아래 절반만 쓴다.
-          floating ? "bottom-[4px] h-[22px]" : "inset-y-0",
+          floating ? "bottom-[3px] h-[35px]" : "inset-y-0",
         )}
         {...props}
       />
@@ -71,9 +73,9 @@ export function TextField({
           type="button"
           aria-label={`${label} 지우기`}
           onClick={() => onValueChange("")}
-          className="absolute top-1/2 right-0 -translate-y-1/2 text-muted"
+          className="absolute right-0 bottom-[7px] text-muted"
         >
-          <CloseIcon className="size-4" />
+          <CloseIcon className="size-6" />
         </button>
       )}
     </div>

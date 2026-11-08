@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, moreButtonClass } from "@/components/ui/button";
 import { ChevronToggleIcon } from "@/components/ui/icons";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils/cn";
@@ -22,8 +22,8 @@ export function ProductDetailTabs({ product }: { product: ProductDetail }) {
 
   const tabs = [
     { id: "description", label: "상품설명" },
-    { id: "review", label: `상품후기 ${product.reviews.length}` },
-    { id: "qna", label: `Q&A ${product.questions.length}` },
+    { id: "review", label: "상품후기", count: product.reviews.length },
+    { id: "qna", label: "Q&A", count: product.questions.length },
   ];
 
   return (
@@ -105,7 +105,7 @@ function DescriptionPanel({ product }: { product: ProductDetail }) {
         <button
           type="button"
           onClick={() => setExpanded((value) => !value)}
-          className="flex h-[50px] w-full max-w-[450px] items-center justify-center gap-[3px] rounded-field border border-line bg-white text-[14px] text-muted"
+          className={moreButtonClass()}
         >
           상품설명 {expanded ? "접기" : "더보기"}
           <ChevronToggleIcon
