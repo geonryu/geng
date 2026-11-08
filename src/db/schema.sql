@@ -14,3 +14,7 @@
 --   · unified_orders 는 트리거로 service role 외 쓰기를 거부한다.
 --   · products.stock 은 마스터 재고(표시·push용)이고 주문 시점 차감을 하지 않는다.
 --   0006_product_category.sql  상품 분류(pro/genrang/goods/collab)        [내 DB 소유]
+--   0007_admin.sql             관리자 계정 · 역할 · 감사 로그 · 관리자 읽기 정책 [내 DB 소유]
+--   0008_schedules.sql         상품/배너 예약(상태 토글) · 실행 기록           [내 DB 소유]
+--   0009_ingestion.sql         CSV 업로드 작업 · 행 스테이징                    [내 DB 소유]
+--   0010_inventory.sql         마스터 재고 · 채널 SKU 매핑 · 동기화 이력        [내 DB 소유, push 전용]

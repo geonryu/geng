@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
     // 잘못 추론되는 것을 막는다.
     root: path.join(__dirname),
   },
+  experimental: {
+    serverActions: {
+      // 어드민 CSV 업로드(주문·재고)가 서버 액션으로 파일을 보낸다. 기본 1MB 는
+      // 수천 줄 주문 파일에 모자란다.
+      bodySizeLimit: "10mb",
+    },
+  },
 };
 
 export default nextConfig;

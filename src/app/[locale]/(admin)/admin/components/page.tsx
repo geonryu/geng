@@ -12,6 +12,9 @@ import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { SelectField } from "@/components/ui/select-field";
 import { SideNav } from "@/components/ui/side-nav";
 import { StatCard } from "@/components/ui/stat-card";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { SuccessState } from "@/components/ui/success-state";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SummaryBar } from "@/components/ui/summary-bar";
 import { BoxField } from "@/components/ui/text-field";
 import {
@@ -78,6 +81,8 @@ const NAV = [
   { id: "stat", label: "Stat card" },
   { id: "info-strip", label: "Info strip" },
   { id: "side-nav", label: "Side nav" },
+  { id: "success", label: "Success" },
+  { id: "admin", label: "Admin (시안 없음)" },
 ];
 
 const COLORS = [
@@ -830,6 +835,43 @@ export default function ComponentsPage() {
                   </p>
                 </div>
               </SideNav>
+            </div>
+          </Specimen>
+        </Section>
+        <Section
+          id="success"
+          title="Success"
+          node="349:17116 · 349:18175"
+          description="프로세스 완료 화면. 로고(선택) · 45px 완료 아이콘 · 24px 제목 · 16px 보조 문구 · 회색 pill 안내(선택). 블록 사이 50 / 24 간격."
+        >
+          <Specimen label="회원가입 완료">
+            <SuccessState
+              title="회원가입 완료"
+              description={<p>kimgenrang님(아이디)의 회원가입이 성공적으로 완료되었습니다.</p>}
+              info="이메일 주소로 발송된 인증 메일을 통해 인증하신 후에 로그인이 가능합니다."
+            />
+          </Specimen>
+        </Section>
+
+        <Section
+          id="admin"
+          title="Admin"
+          node="시안 없음"
+          description="어드민 전용. Figma 에 어드민 시안이 없어 컴포넌트 가이드 토큰만으로 구성했다. 상태 색을 새로 만들지 않고 주의 상태에만 sale 색을 쓴다."
+        >
+          <Specimen label="StatusBadge — neutral / active / attention / disabled">
+            <div className="flex flex-wrap gap-3">
+              <StatusBadge tone="neutral">예약</StatusBadge>
+              <StatusBadge tone="active">게시중</StatusBadge>
+              <StatusBadge tone="attention">실패</StatusBadge>
+              <StatusBadge tone="disabled">종료</StatusBadge>
+            </div>
+          </Specimen>
+          <Specimen label="KpiCard — 값 있음 / 주의 / 미연결">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <KpiCard label="출고 대기" value="128" unit="건" supporting="전일 대비 +12" />
+              <KpiCard label="연동 오류" value="3" unit="건" supporting="재처리 필요" attention />
+              <KpiCard label="주문수" unit="건" />
             </div>
           </Specimen>
         </Section>

@@ -30,6 +30,19 @@ import {
 /** 로그인이 필요한 경로 (로케일 접두사를 뗀 기준). */
 const PROTECTED = ["/mypage"];
 
+/**
+ * 어드민 콘솔. 비로그인이면 어드민 로그인으로 보낸다. 관리자 여부(admin_users)는
+ * DB 조회라 여기서 하지 않고 features/admin/auth.ts 의 requireAdmin() 이 판단한다.
+ * 컴포넌트 카탈로그는 디자인 확인용이라 열어 둔다.
+ */
+const ADMIN_PUBLIC = ["/admin/login", "/admin/components"];
+function isAdminConsole(rest: string) {
+  return (
+    (rest === "/admin" || rest.startsWith("/admin/")) &&
+    !ADMIN_PUBLIC.some((path) => rest === path || rest.startsWith(`${path}/`))
+  );
+}
+
 /** 로그인 상태면 들어갈 이유가 없는 경로. */
 const GUEST_ONLY = ["/login", "/signup"];
 
@@ -103,6 +116,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(redirectUrl);
   }
 
+  if (!user && isAdminConsole(rest)) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = localeHref(locale, "/admin/login");
+    redirectUrl.search = "";
+    redirectUrl.searchParams.set("next", localeHref(locale, rest));
+    return NextResponse.redirect(redirectUrl);
+  }
+
   if (user && GUEST_ONLY.some((path) => rest === path)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = localeHref(locale, "/mypage");
@@ -115,5 +136,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // 정적 자산과 이미지 최적화 요청에서는 돌 이유가 없다.
-  matcher: ["/((?!_next/static|_next/image|assets|favicon.ico).*)"],
+  // /api 는 로케일 밖(src/app/api)이라 rewrite 하면 404 가 된다 — Inngest 엔드포인트 등.
+  matcher: ["/((?!api/|_next/static|_next/image|assets|favicon.ico).*)"],
 };

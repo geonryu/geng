@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+
+import { AdminPageHeader } from "@/components/layout/admin-page-header";
+import { AdminTable } from "@/components/ui/admin-table";
+import { Button, buttonClass } from "@/components/ui/button";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { LocaleLink } from "@/components/ui/locale-link";
+import { PageLinks } from "@/components/ui/page-links";
+import { SelectField } from "@/components/ui/select-field";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { BoxField } from "@/components/ui/text-field";
+import { requireAdmin } from "@/features/admin/auth";
+import { SALES_CHANNELS, channelLabel } from "@/features/orders/channels";
+import { ORDERS_PAGE_SIZE, listOrderStatuses, listOrders, type OrderRow } from "@/features/orders/queries";
+import { localePath } from "@/i18n/server";
+import { kstDateTime } from "@/lib/utils/kst";
+import { formatWon } from "@/lib/utils/price";
+
+export const metadata: Metadata = { title: "통합 주문" };
+
+/**
+ * 통합 주문 (IA: ADM-ORD-001). unified_orders 는 read-model 이라 수정 동작이 없다.
+ * 필터는 GET 폼이라 URL 로 공유된다.
+ */
+export default async function AdminOrdersPage(props: PageProps<"/[locale]/admin/orders">) {
+  await requireAdmin("orders");
+  const sp = await props.searchParams;
+  const value = (key: string) => (typeof sp[key] === "string" ? (sp[key] as string) : "");
+  const page = Math.max(1, Number(value("page")) || 1);
+
+  const filters = { channel: value("channel"), status: value("status"), from: value("from"), to: value("to"), q: value("q") };
+  const [{ rows, total, error }, statuses, basePath] = await Promise.all([
+    listOrders({ ...filters, page }),
+    listOrderStatuses(),
+    localePath("/admin/orders"),
+  ]);
+  const params = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+
+  return (
+    <>
+      <AdminPageHeader
+        section="주문"
+        title="통합 주문"
+        description="모든 채널 주문의 사본입니다. 주문 수정·취소·환불은 원본 채널 관리자에서 합니다."
+        actions={
+          <LocaleLink href="/admin/orders/import" className={buttonClass({ size: "sm" })}>
+            CSV 업로드
+          </LocaleLink>
+        }
+      />
+
+      <FilterBar>
+        <SelectField name="channel" defaultValue={filters.channel} className="w-[160px]" aria-label="채널">
+          <option value="">전체 채널</option>
+          {SALES_CHANNELS.map((channel) => (
+            <option key={channel.id} value={channel.id}>
+              {channel.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField name="status" defaultValue={filters.status} className="w-[160px]" aria-label="채널 주문상태">
+          <option value="">전체 상태</option>
+          {statuses.map((status) => (
+            <option key={status}>{status}</option>
+          ))}
+        </SelectField>
+        <BoxField name="from" type="date" defaultValue={filters.from} className="w-[160px]" aria-label="시작일" />
+        <span className="text-muted">~</span>
+        <BoxField name="to" type="date" defaultValue={filters.to} className="w-[160px]" aria-label="종료일" />
+        <BoxField name="q" defaultValue={filters.q} placeholder="원주문번호 · 주문자명" className="min-w-[200px] flex-1" aria-label="검색어" />
+        <Button type="submit" size="md">
+          조회
+        </Button>
+      </FilterBar>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-[13px] text-muted">
+          {error ? <span className="text-sale">조회 실패: {error}</span> : <>총 <b className="text-ink">{formatWon(total)}</b>건</>}
+        </p>
+        <AdminTable<OrderRow>
+          rows={rows}
+          rowKey={(row) => row.id}
+          rowHref={(row) => `${basePath}/${row.id}`}
+          empty="조건에 맞는 주문이 없습니다."
+          columns={[
+            { key: "no", label: "원주문번호", width: "1.4fr", render: (row) => row.externalOrderNo },
+            { key: "channel", label: "채널", width: "100px", render: (row) => channelLabel(row.channel) },
+            { key: "at", label: "주문일시", width: "160px", render: (row) => kstDateTime(row.orderedAt) },
+            { key: "orderer", label: "주문자", width: "100px", render: (row) => row.ordererName ?? "-" },
+            { key: "items", label: "상품", width: "2fr", render: (row) => row.itemSummary },
+            { key: "status", label: "채널 상태", width: "110px", render: (row) => <StatusBadge>{row.status}</StatusBadge> },
+            {
+              key: "amount",
+              label: "주문금액",
+              width: "120px",
+              align: "end",
+              render: (row) => `${formatWon(row.totalAmount)}${row.currency === "KRW" ? "원" : ` ${row.currency}`}`,
+            },
+          ]}
+        />
+        <PageLinks basePath={basePath} params={params} page={page} pageCount={Math.ceil(total / ORDERS_PAGE_SIZE)} />
+      </div>
+    </>
+  );
+}
