@@ -50,7 +50,7 @@ export default async function AdminOrdersPage(props: PageProps<"/[locale]/admin/
       />
 
       <FilterBar>
-        <SelectField name="channel" defaultValue={filters.channel} className="w-[160px]" aria-label="채널">
+        <SelectField name="channel" defaultValue={filters.channel} className="max-w-[160px]" aria-label="채널">
           <option value="">전체 채널</option>
           {SALES_CHANNELS.map((channel) => (
             <option key={channel.id} value={channel.id}>
@@ -58,15 +58,15 @@ export default async function AdminOrdersPage(props: PageProps<"/[locale]/admin/
             </option>
           ))}
         </SelectField>
-        <SelectField name="status" defaultValue={filters.status} className="w-[160px]" aria-label="채널 주문상태">
+        <SelectField name="status" defaultValue={filters.status} className="max-w-[160px]" aria-label="채널 주문상태">
           <option value="">전체 상태</option>
           {statuses.map((status) => (
             <option key={status}>{status}</option>
           ))}
         </SelectField>
-        <BoxField name="from" type="date" defaultValue={filters.from} className="w-[160px]" aria-label="시작일" />
+        <BoxField name="from" type="date" defaultValue={filters.from} className="max-w-[160px]" aria-label="시작일" />
         <span className="text-muted">~</span>
-        <BoxField name="to" type="date" defaultValue={filters.to} className="w-[160px]" aria-label="종료일" />
+        <BoxField name="to" type="date" defaultValue={filters.to} className="max-w-[160px]" aria-label="종료일" />
         <BoxField name="q" defaultValue={filters.q} placeholder="원주문번호 · 주문자명" className="min-w-[200px] flex-1" aria-label="검색어" />
         <Button type="submit" size="md">
           조회

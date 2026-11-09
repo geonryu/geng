@@ -96,7 +96,7 @@ export default async function AdminChannelErrorsPage() {
       </Block>
 
       <Block title="주문 CSV 커밋 실패" count={failedJobs.length}>
-        <JobList jobs={failedJobs} unit="주문" />
+        <JobList jobs={failedJobs} unit="주문" empty="실패한 커밋이 없습니다." />
       </Block>
     </>
   );

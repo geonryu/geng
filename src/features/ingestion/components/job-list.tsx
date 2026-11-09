@@ -12,12 +12,20 @@ const STATUS: Record<string, { label: string; tone: StatusTone }> = {
 };
 
 /** 최근 업로드 작업 — 커밋은 비동기라 결과를 여기서 확인한다. */
-export function JobList({ jobs, unit }: { jobs: IngestionJobRow[]; unit: string }) {
+export function JobList({
+  jobs,
+  unit,
+  empty = "아직 업로드한 파일이 없습니다.",
+}: {
+  jobs: IngestionJobRow[];
+  unit: string;
+  empty?: string;
+}) {
   return (
     <AdminTable<IngestionJobRow>
       rows={jobs}
       rowKey={(job) => job.id}
-      empty="아직 업로드한 파일이 없습니다."
+      empty={empty}
       columns={[
         { key: "at", label: "올린 시각", width: "160px", render: (job) => kstDateTime(job.createdAt) },
         { key: "file", label: "파일", width: "1.4fr", render: (job) => job.fileName },

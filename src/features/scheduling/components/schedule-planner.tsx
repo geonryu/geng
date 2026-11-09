@@ -101,7 +101,7 @@ export function SchedulePlanner({
           <input type="hidden" name="bannerActive" value={bannerActive} />
           <SegmentedToggle
             size="sm"
-            className="w-[160px]"
+            className="max-w-[160px] shrink-0"
             items={[
               { id: "true", label: "노출" },
               { id: "false", label: "내림" },
