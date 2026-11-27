@@ -8,7 +8,8 @@ import { LocaleLink } from "@/components/ui/locale-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { requireAdmin } from "@/features/admin/auth";
 import { channelLabel } from "@/features/orders/channels";
-import { getOrder } from "@/features/orders/queries";
+import { OwnOrderAdmin } from "@/features/orders/components/own-order-admin";
+import { getOrder, getOwnOrder } from "@/features/orders/queries";
 import { kstDateTime } from "@/lib/utils/kst";
 import { formatWon } from "@/lib/utils/price";
 
@@ -17,8 +18,9 @@ export const metadata: Metadata = { title: "주문 상세" };
 type Item = { id: string; product_name: string; option_label: string | null; quantity: number; unit_amount: number };
 
 /**
- * 주문 상세 (IA: ADM-ORD-002). 조회 전용. 취소·환불의 금전 처리는 원본 채널(또는 Phase 2)이
- * 소유하므로 여기에는 처리 버튼이 없다 (AGENTS.md §1).
+ * 주문 상세 (IA: ADM-ORD-002).
+ * 외부 채널 사본은 조회 전용이다 — 취소·환불은 원본 채널이 소유한다 (AGENTS.md §1).
+ * 자사몰 주문은 OwnOrderAdmin 에서 출고 진행·취소를 한다.
  */
 export default async function AdminOrderDetailPage(props: PageProps<"/[locale]/admin/orders/[id]">) {
   await requireAdmin("orders");
@@ -26,7 +28,12 @@ export default async function AdminOrderDetailPage(props: PageProps<"/[locale]/a
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
 
   const order = await getOrder(id);
-  if (!order) notFound();
+  if (!order) {
+    // 외부 채널 사본이 아니면 자사몰 주문이다 (같은 목록에서 같은 id 경로로 들어온다)
+    const own = await getOwnOrder(id);
+    if (!own) notFound();
+    return <OwnOrderAdmin order={own} />;
+  }
 
   const items = (order.unified_order_items ?? []) as Item[];
   const won = (value: number) => `${formatWon(value)}${order.currency === "KRW" ? "원" : ` ${order.currency}`}`;

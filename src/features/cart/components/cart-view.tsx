@@ -1,24 +1,31 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+
 import { LocaleLink } from "@/components/ui/locale-link";
-import { useState } from "react";
 
 import { Button, buttonClass } from "@/components/ui/button";
 import { NoticeBox } from "@/components/ui/notice-box";
 import { SegmentedToggle } from "@/components/ui/segmented-toggle";
 import { SummaryBar } from "@/components/ui/summary-bar";
 import { CartEmpty } from "@/features/cart/components/cart-empty";
+import { removeCartItems, setCartQuantity } from "@/features/cart/actions";
 import { CartTable } from "@/features/cart/components/cart-table";
 import type { CartLine } from "@/features/cart/types";
+import { FREE_SHIPPING_THRESHOLD, shippingFeeFor } from "@/features/checkout/pricing";
+import { localeHref } from "@/i18n/config";
+import { useLocale } from "@/i18n/locale-context";
 import { formatWon } from "@/lib/utils/price";
 
 /**
  * 장바구니 — node 277:7622(상품있음) · 277:6305(상품없음)
  * 국내/해외 배송 탭, 무료배송 안내, 목록, 합계 바, 주문 버튼, 이용안내 순으로 쌓인다.
+ *
+ * 수량·삭제는 화면을 먼저 바꾸고 서버 액션으로 저장한다. 여기 합계는 안내용이며,
+ * 결제 금액은 주문 생성 시 서버가 DB 가격으로 다시 계산한다.
  */
-const FREE_SHIPPING_THRESHOLD = 70000;
-const SHIPPING_FEE = 3000;
 
 const NOTICE = [
   "장바구니와 관심상품을 이용하여 원하시는 상품만 주문하거나 관심상품으로 등록하실 수 있습니다.",
@@ -30,8 +37,28 @@ export function CartView({ initialLines }: { initialLines: CartLine[] }) {
   const [tab, setTab] = useState("domestic");
   const [lines, setLines] = useState(initialLines);
   const [selectedIds, setSelectedIds] = useState(
-    initialLines.map((line) => line.id),
+    initialLines.filter((line) => line.purchasable).map((line) => line.id),
   );
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const locale = useLocale();
+
+  const save = (action: () => Promise<{ ok: boolean; message?: string }>) =>
+    startTransition(async () => {
+      const result = await action();
+      setMessage(result.ok ? null : (result.message ?? "저장하지 못했습니다."));
+      if (!result.ok) router.refresh();
+    });
+
+  const order = (ids: string[]) => {
+    const orderable = lines.filter((line) => ids.includes(line.id) && line.purchasable).map((line) => line.id);
+    if (orderable.length === 0) {
+      setMessage("주문할 상품을 선택해주세요.");
+      return;
+    }
+    router.push(localeHref(locale, `/checkout?items=${orderable.join(",")}`));
+  };
 
   const domesticLines = tab === "domestic" ? lines : [];
 
@@ -45,33 +72,37 @@ export function CartView({ initialLines }: { initialLines: CartLine[] }) {
       ids.length === lines.length ? [] : lines.map((line) => line.id),
     );
 
-  const changeQuantity = (id: string, delta: number) =>
-    setLines((items) =>
-      items.map((line) =>
-        line.id === id
-          ? { ...line, quantity: Math.max(1, line.quantity + delta) }
-          : line,
-      ),
-    );
+  const changeQuantity = (id: string, delta: number) => {
+    const line = lines.find((item) => item.id === id);
+    if (!line) return;
+    const quantity = Math.min(99, Math.max(1, line.quantity + delta));
+    if (quantity === line.quantity) return;
+    setLines((items) => items.map((item) => (item.id === id ? { ...item, quantity } : item)));
+    save(() => setCartQuantity(id, quantity));
+  };
 
   const remove = (id: string) => {
     setLines((items) => items.filter((line) => line.id !== id));
     setSelectedIds((ids) => ids.filter((value) => value !== id));
+    save(() => removeCartItems([id]));
   };
 
   const removeSelected = () => {
-    setLines((items) => items.filter((line) => !selectedIds.includes(line.id)));
+    if (selectedIds.length === 0) return;
+    const ids = selectedIds;
+    setLines((items) => items.filter((line) => !ids.includes(line.id)));
     setSelectedIds([]);
+    save(() => removeCartItems(ids));
   };
 
-  const selectedLines = domesticLines.filter((line) =>
-    selectedIds.includes(line.id),
+  const selectedLines = domesticLines.filter(
+    (line) => selectedIds.includes(line.id) && line.purchasable,
   );
   const itemTotal = selectedLines.reduce(
     (sum, line) => sum + line.price * line.quantity,
     0,
   );
-  const shipping = itemTotal > 0 && itemTotal < FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
+  const shipping = shippingFeeFor(itemTotal);
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - itemTotal);
 
   return (
@@ -113,9 +144,9 @@ export function CartView({ initialLines }: { initialLines: CartLine[] }) {
                     <span className="font-bold">무료배송 대상이에요!</span>
                   )}
                 </p>
-                <Button size="sm" tone="outline">
+                <LocaleLink href="/shop" className={buttonClass({ size: "sm", tone: "outline" })}>
                   상품 추가하기
-                </Button>
+                </LocaleLink>
               </div>
             </div>
 
@@ -134,13 +165,7 @@ export function CartView({ initialLines }: { initialLines: CartLine[] }) {
                 <Button size="sm" tone="muted" onClick={removeSelected}>
                   선택 상품 삭제
                 </Button>
-                <Button size="sm" tone="outline">
-                  선택 상품 해외배송 장바구니로 이동
-                </Button>
               </div>
-              <Button size="sm" tone="outline">
-                견적서 출력
-              </Button>
             </div>
 
             <div className="mt-6">
@@ -169,13 +194,30 @@ export function CartView({ initialLines }: { initialLines: CartLine[] }) {
               >
                 계속 쇼핑하기
               </LocaleLink>
-              <Button size="md" tone="outline-strong" className="sm:w-[267px]">
+              <Button
+                size="md"
+                tone="outline-strong"
+                className="sm:w-[267px]"
+                disabled={pending}
+                onClick={() => order(selectedIds)}
+              >
                 선택상품 주문하기
               </Button>
-              <Button size="md" tone="solid" className="sm:w-[267px]">
+              <Button
+                size="md"
+                tone="solid"
+                className="sm:w-[267px]"
+                disabled={pending}
+                onClick={() => order(lines.map((line) => line.id))}
+              >
                 전체상품 주문하기
               </Button>
             </div>
+            {message && (
+              <p role="alert" className="text-right text-[13px] text-sale">
+                {message}
+              </p>
+            )}
           </div>
         )}
       </div>

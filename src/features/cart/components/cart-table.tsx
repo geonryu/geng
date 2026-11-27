@@ -90,7 +90,8 @@ export function CartTable({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col gap-3">
                   <p className="text-[14px] font-bold text-ink">{line.name}</p>
-                  <p className="text-[14px] text-muted">옵션 : {line.option}</p>
+                  {line.option && <p className="text-[14px] text-muted">옵션 : {line.option}</p>}
+                  {!line.purchasable && <p className="text-[13px] font-bold text-sale">지금은 구매할 수 없는 상품입니다</p>}
                 </div>
                 <button
                   type="button"
@@ -132,7 +133,8 @@ export function CartTable({
             <div className={cn("hidden flex-1 lg:grid", COLUMNS)}>
               <div className="flex h-[76px] flex-col justify-center gap-3 pr-4">
                 <p className="text-[14px] font-bold text-ink">{line.name}</p>
-                <p className="text-[14px] text-muted">옵션 : {line.option}</p>
+                {line.option && <p className="text-[14px] text-muted">옵션 : {line.option}</p>}
+                  {!line.purchasable && <p className="text-[13px] font-bold text-sale">지금은 구매할 수 없는 상품입니다</p>}
               </div>
 
               <div className="flex h-[76px] items-center justify-center">

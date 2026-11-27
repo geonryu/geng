@@ -9,6 +9,7 @@ import { requireServiceRoleKey, requireSupabaseEnv } from "@/lib/supabase/env";
  *   1. 시드 스크립트
  *   2. 외부몰 동기화 잡 (unified_orders 적재 등, 되쓰기 차단 트리거를 통과해야 함)
  *   3. 어드민 전용 쓰기
+ *   4. 결제 기록·주문 상태 전이 (features/payments, features/orders/actions — 소유권 확인 후)
  *
  * 사용자 요청을 그대로 태우면 안 된다.
  *

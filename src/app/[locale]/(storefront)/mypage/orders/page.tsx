@@ -5,9 +5,12 @@ import { LocaleLink } from "@/components/ui/locale-link";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { HistoryPanel } from "@/features/account/components/history-panel";
 import { MyPageShell } from "@/features/account/components/mypage-shell";
-import { getCurrentMember, getMemberSummary } from "@/features/account/queries";
-import { ORDER_STATUS, RECENT_ORDERS } from "@/features/account/mypage-data";
+import { getCurrentMember, getMemberSummary, getOrderStatusCounts } from "@/features/account/queries";
+import { listMemberOrders } from "@/features/orders/member-queries";
+import { ORDER_STATUS_LABEL } from "@/features/orders/state";
 import { loginPath } from "@/i18n/server";
+import { kstDate } from "@/lib/utils/kst";
+import { formatWon } from "@/lib/utils/price";
 
 export const metadata: Metadata = {
   title: "주문/배송내역 | Gen.G Online Store",
@@ -26,7 +29,32 @@ export default async function MyPageOrdersPage() {
   const member = await getCurrentMember();
   if (!member) redirect(await loginPath("/mypage/orders"));
 
-  const summary = await getMemberSummary(member.id);
+  const [summary, counts, orders] = await Promise.all([
+    getMemberSummary(member.id),
+    getOrderStatusCounts(member.id),
+    listMemberOrders(member.id),
+  ]);
+
+  const statusCells = [
+    { label: "입금전", value: counts.pending },
+    { label: "배송준비중", value: counts.preparing },
+    { label: "배송중", value: counts.shipping },
+    { label: "배송완료", value: counts.delivered },
+    { label: "취소", value: counts.cancelled },
+    { label: "교환/반품", value: counts.claimed },
+  ];
+
+  const rows = orders.map((order) => ({
+    date: kstDate(new Date(order.createdAt)),
+    number: (
+      <LocaleLink href={`/mypage/orders/${order.orderNo}`} className="underline">
+        {order.orderNo}
+      </LocaleLink>
+    ),
+    name: order.orderName,
+    amount: `${formatWon(order.totalAmount)}원`,
+    status: ORDER_STATUS_LABEL[order.status],
+  }));
 
   return (
     <>
@@ -44,7 +72,7 @@ export default async function MyPageOrdersPage() {
             <p className="text-[16px] font-bold text-ink">주문내역</p>
             <p className="text-[13px] text-muted">(최근 3개월 기준)</p>
           </div>
-          {ORDER_STATUS.map((status) => (
+          {statusCells.map((status) => (
             <div
               key={status.label}
               className="flex h-[98px] min-w-[117px] flex-1 flex-col justify-center gap-2 border-l border-line pl-5"
@@ -58,7 +86,7 @@ export default async function MyPageOrdersPage() {
         <HistoryPanel
           title="최근주문내역"
           columns={COLUMNS}
-          rows={RECENT_ORDERS}
+          rows={rows}
           footnote={
             <span>
               환불/교환은{" "}

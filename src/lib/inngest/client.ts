@@ -14,4 +14,5 @@ export const EVENTS = {
   inventoryImportCommit: "ingestion/inventory.commit",
   productStatusPush: "channel/product-status.push",
   inventoryPush: "channel/inventory.push",
+  tossWebhook: "payments/toss.webhook",
 } as const;

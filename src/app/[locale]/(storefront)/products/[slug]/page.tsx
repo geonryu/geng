@@ -6,8 +6,7 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { ProductDetailTabs } from "@/features/products/components/product-detail-tabs";
 import { ProductGallery } from "@/features/products/components/product-gallery";
 import { ProductPurchasePanel } from "@/features/products/components/product-purchase-panel";
-
-import { PRODUCT_DETAILS } from "./product-detail-data";
+import { getProductBySlug } from "@/features/products/detail-queries";
 
 /**
  * 상품상세 — Figma 최종화면 / 상품상세시안1_PC (node 277:5284), 상품상세_MO (node 290:13438)
@@ -17,9 +16,9 @@ export default async function ProductDetailPage(
   props: PageProps<"/[locale]/products/[slug]">,
 ) {
   const { slug } = await props.params;
-  const product = PRODUCT_DETAILS[slug];
-
-  if (!product) notFound();
+  const result = await getProductBySlug(slug);
+  if (!result) notFound();
+  const product = result.detail;
 
   return (
     <div className="pb-24 lg:pb-0">
@@ -36,6 +35,8 @@ export default async function ProductDetailPage(
 
           <div className="px-5 lg:px-0">
             <ProductPurchasePanel
+              productId={result.productId}
+              purchasable={result.purchasable}
               name={product.name}
               price={product.price}
               shippingNotice={product.shippingNotice}

@@ -13,6 +13,10 @@ export const SALES_CHANNELS = [
 
 export type SalesChannelId = (typeof SALES_CHANNELS)[number]["id"];
 
+/** 자사몰(국내샵) — 외부 채널이 아니라 내 DB 가 원본인 주문. CSV 수집·push 대상이 아니라 목록에 넣지 않는다. */
+export const OWN_CHANNEL = { id: "own", label: "자사몰" } as const;
+
 export function channelLabel(id: string) {
+  if (id === OWN_CHANNEL.id) return OWN_CHANNEL.label;
   return SALES_CHANNELS.find((channel) => channel.id === id)?.label ?? id;
 }

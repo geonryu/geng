@@ -106,18 +106,24 @@ export const getMemberSummary = cache(
 
     const supabase = await createClient();
 
-    const [orders, wishlist] = await Promise.all([
+    const [orders, ownOrders, wishlist] = await Promise.all([
       supabase
         .from("unified_orders")
         .select("total_amount")
         .eq("member_id", memberId),
+      // 자사몰 주문은 결제가 끝난 것만 누적 금액에 넣는다
+      supabase
+        .from("orders")
+        .select("total_amount")
+        .eq("member_id", memberId)
+        .in("status", ["paid", "preparing", "shipped", "delivered"]),
       supabase
         .from("wishlists")
         .select("product_id", { count: "exact", head: true })
         .eq("member_id", memberId),
     ]);
 
-    const rows = orders.data ?? [];
+    const rows = [...(orders.data ?? []), ...(ownOrders.data ?? [])];
 
     return {
       totalOrderAmount: rows.reduce((sum, row) => sum + row.total_amount, 0),
@@ -194,6 +200,16 @@ const STATUS_MAP: Record<string, OrderStatusKey> = {
   "교환/반품": "claimed",
 };
 
+/** 자사몰 주문 상태(order_status) → 시안의 칸. 결제 전 만료(expired)는 세지 않는다. */
+const OWN_STATUS_MAP: Record<string, OrderStatusKey> = {
+  awaiting_deposit: "pending",
+  paid: "preparing",
+  preparing: "preparing",
+  shipped: "shipping",
+  delivered: "delivered",
+  canceled: "cancelled",
+};
+
 export const getOrderStatusCounts = cache(
   async (memberId: string): Promise<Record<OrderStatusKey, number>> => {
     const empty = Object.fromEntries(
@@ -203,13 +219,17 @@ export const getOrderStatusCounts = cache(
     if (!hasSupabaseEnv()) return empty;
 
     const supabase = await createClient();
-    const { data } = await supabase
-      .from("unified_orders")
-      .select("status")
-      .eq("member_id", memberId);
+    const [{ data }, { data: own }] = await Promise.all([
+      supabase.from("unified_orders").select("status").eq("member_id", memberId),
+      supabase.from("orders").select("status").eq("member_id", memberId),
+    ]);
 
     for (const row of data ?? []) {
       const key = STATUS_MAP[row.status];
+      if (key) empty[key] += 1;
+    }
+    for (const row of own ?? []) {
+      const key = OWN_STATUS_MAP[row.status as string];
       if (key) empty[key] += 1;
     }
     return empty;

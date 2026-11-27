@@ -27,8 +27,8 @@ import {
  * 모든 요청에서 돌기 때문이다. 실제 권한 판단은 features/account/queries.ts 의 DAL 이 한다.
  */
 
-/** 로그인이 필요한 경로 (로케일 접두사를 뗀 기준). */
-const PROTECTED = ["/mypage"];
+/** 로그인이 필요한 경로 (로케일 접두사를 뗀 기준). 국내샵은 회원만 구매한다. */
+const PROTECTED = ["/mypage", "/cart", "/checkout"];
 
 /**
  * 어드민 콘솔. 비로그인이면 어드민 로그인으로 보낸다. 관리자 여부(admin_users)는

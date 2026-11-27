@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +13,10 @@ import {
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { SelectField } from "@/components/ui/select-field";
+import { addToCart } from "@/features/cart/actions";
 import type { ProductOption } from "@/features/products/detail-types";
+import { localeHref } from "@/i18n/config";
+import { useLocale } from "@/i18n/locale-context";
 import { cn } from "@/lib/utils/cn";
 import { formatWon } from "@/lib/utils/price";
 
@@ -29,11 +33,17 @@ type Selection = { option: ProductOption; quantity: number };
  * OptionPicker / TotalRow / ActionRow 로 쪼개 양쪽에서 함께 쓴다.
  */
 export function ProductPurchasePanel({
+  productId,
+  purchasable,
   name,
   price,
   shippingNotice,
   options,
 }: {
+  /** DB 상품 id. 목업 상품이면 null — 담기·구매를 막는다 */
+  productId: string | null;
+  /** 판매중(on_sale)일 때만 true */
+  purchasable: boolean;
   name: string;
   /** 판매가 (원 단위 정수) */
   price: number;
@@ -42,6 +52,58 @@ export function ProductPurchasePanel({
 }) {
   const [selected, setSelected] = useState<Selection[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const locale = useLocale();
+  const canBuy = purchasable && productId !== null;
+
+  /** 담기 → (구매하기면) 방금 담은 항목만 들고 주문서로 */
+  const submit = (mode: "cart" | "buy") => {
+    if (!canBuy) return;
+    if (selected.length === 0) {
+      setMessage("옵션을 선택해주세요.");
+      setSheetOpen(true);
+      return;
+    }
+    startTransition(async () => {
+      const result = await addToCart({
+        productId,
+        lines: selected.map((item) => ({ optionId: item.option.id, quantity: item.quantity })),
+      });
+      if (!result.ok) {
+        if (result.reason === "login") {
+          // 주소창 경로에는 이미 로케일이 반영돼 있다 (기본 로케일은 접두사 없음)
+          const back = window.location.pathname;
+          router.push(`${localeHref(locale, "/login")}?next=${encodeURIComponent(back)}`);
+          return;
+        }
+        setMessage(result.message);
+        return;
+      }
+      setMessage(null);
+      if (mode === "buy") {
+        router.push(localeHref(locale, `/checkout?items=${result.itemIds.join(",")}`));
+      } else {
+        setSelected([]);
+        setMessage("장바구니에 담았습니다.");
+      }
+    });
+  };
+
+  const actions = (
+    <ActionRow
+      disabled={!canBuy || pending}
+      soldOut={!canBuy}
+      onCart={() => submit("cart")}
+      onBuy={() => submit("buy")}
+    />
+  );
+  const notice = message && (
+    <p role="status" className="text-[13px] text-ink">
+      {message}
+    </p>
+  );
 
   const add = (id: string) => {
     const option = options.find((item) => item.id === id);
@@ -104,7 +166,8 @@ export function ProductPurchasePanel({
       <div className="hidden flex-col gap-6 lg:flex">
         {picker}
         {totals}
-        <ActionRow />
+        {actions}
+        {notice}
       </div>
 
       {/* MO 하단 시트 — node 290:14758(접힘) · 290:14759(펼침) */}
@@ -129,8 +192,9 @@ export function ProductPurchasePanel({
           {totals}
         </div>
 
-        <div className="px-5 pb-3">
-          <ActionRow />
+        <div className="flex flex-col gap-2 px-5 pb-3">
+          {actions}
+          {notice}
         </div>
       </div>
     </div>
@@ -219,7 +283,19 @@ function TotalRow({ count, amount }: { count: number; amount: number }) {
 }
 
 /** 찜 · 장바구니 · 구매하기 — node 277:8690 / 290:15140 */
-function ActionRow({ className }: { className?: string }) {
+function ActionRow({
+  className,
+  disabled,
+  soldOut,
+  onCart,
+  onBuy,
+}: {
+  className?: string;
+  disabled: boolean;
+  soldOut: boolean;
+  onCart: () => void;
+  onBuy: () => void;
+}) {
   return (
     <div className={cn("flex h-[45px] items-center gap-2 lg:gap-4", className)}>
       <button
@@ -229,11 +305,11 @@ function ActionRow({ className }: { className?: string }) {
       >
         <LikeIcon />
       </button>
-      <Button tone="outline-strong" size="md" className="flex-1">
+      <Button tone="outline-strong" size="md" className="flex-1" disabled={disabled} onClick={onCart}>
         장바구니
       </Button>
-      <Button tone="solid" size="md" className="flex-1">
-        구매하기
+      <Button tone="solid" size="md" className="flex-1" disabled={disabled} onClick={onBuy}>
+        {soldOut ? "구매 불가" : "구매하기"}
       </Button>
     </div>
   );

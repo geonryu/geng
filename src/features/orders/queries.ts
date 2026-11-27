@@ -3,7 +3,10 @@ import { addDays, isDay, kstDayStart } from "@/lib/utils/kst";
 
 /**
  * 통합 주문 조회 (ADM-ORD-001 · 002). 로그인 세션 클라이언트로 읽고,
- * RLS 의 is_admin() 정책이 관리자만 통과시킨다. 쓰기는 없다 — read-model 이다.
+ * is_admin() 이 관리자만 통과시킨다.
+ *
+ * 목록은 admin_orders_v — 자사몰 주문(orders) + 외부 채널 미러(unified_orders) 를 합친 view.
+ * 쓰기 경로는 분리된다: 자사몰은 features/orders/actions(transition_order), 미러는 동기화 잡.
  */
 export const ORDERS_PAGE_SIZE = 30;
 
@@ -18,6 +21,8 @@ export type OrderFilters = {
 
 export type OrderRow = {
   id: string;
+  /** own: 자사몰(내 DB 원본) · mirror: 외부 채널 사본 */
+  source: "own" | "mirror";
   channel: string;
   externalOrderNo: string;
   ordererName: string | null;
@@ -38,9 +43,9 @@ export async function listOrders(filters: OrderFilters) {
   const from = (filters.page - 1) * ORDERS_PAGE_SIZE;
 
   let query = supabase
-    .from("unified_orders")
+    .from("admin_orders_v")
     .select(
-      "id, channel, external_order_no, orderer_name, ordered_at, status, total_amount, currency, unified_order_items(product_name, quantity)",
+      "id, source, channel, external_order_no, orderer_name, ordered_at, status, total_amount, currency, item_summary",
       { count: "exact" },
     )
     .order("ordered_at", { ascending: false })
@@ -57,10 +62,9 @@ export async function listOrders(filters: OrderFilters) {
   if (error) return { rows: [] as OrderRow[], total: 0, error: error.message };
 
   const rows: OrderRow[] = (data ?? []).map((order) => {
-    const items = (order.unified_order_items ?? []) as { product_name: string; quantity: number }[];
-    const first = items[0]?.product_name ?? "-";
     return {
       id: order.id,
+      source: order.source === "own" ? "own" : "mirror",
       channel: order.channel,
       externalOrderNo: order.external_order_no,
       ordererName: order.orderer_name,
@@ -68,7 +72,7 @@ export async function listOrders(filters: OrderFilters) {
       status: order.status,
       totalAmount: order.total_amount,
       currency: order.currency,
-      itemSummary: items.length > 1 ? `${first} 외 ${items.length - 1}건` : first,
+      itemSummary: order.item_summary ?? "-",
     };
   });
   return { rows, total: count ?? 0 };
@@ -78,7 +82,7 @@ export async function listOrders(filters: OrderFilters) {
 export async function listOrderStatuses() {
   const supabase = await createClient();
   const { data } = await supabase
-    .from("unified_orders")
+    .from("admin_orders_v")
     .select("status")
     .order("ordered_at", { ascending: false })
     .limit(1000);
@@ -96,3 +100,68 @@ export async function getOrder(id: string) {
     .maybeSingle();
   return data;
 }
+
+/** 자사몰 주문 상세 (관리자). 결제 기록은 관리자 RLS 로 읽는다 — va_secret · raw 는 고르지 않는다. */
+export async function getOwnOrder(id: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("orders")
+    .select(
+      "id, order_no, status, order_name, items_amount, shipping_amount, total_amount, currency, created_at, paid_at, canceled_at, expires_at, " +
+        "recipient_name, recipient_phone, postcode, address, address_detail, delivery_memo, " +
+        "member:members(name, login_id), " +
+        "order_items(id, product_name, option_label, sku, unit_price, quantity, line_amount), " +
+        "payments(payment_key, method, status, approved_amount, canceled_amount, approved_at), " +
+        "order_status_history(id, from_status, to_status, actor, reason, created_at)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  return data as unknown as OwnOrderDetail | null;
+}
+
+export type OwnOrderDetail = {
+  id: string;
+  order_no: string;
+  status: string;
+  order_name: string;
+  items_amount: number;
+  shipping_amount: number;
+  total_amount: number;
+  currency: string;
+  created_at: string;
+  paid_at: string | null;
+  canceled_at: string | null;
+  expires_at: string | null;
+  recipient_name: string;
+  recipient_phone: string;
+  postcode: string;
+  address: string;
+  address_detail: string | null;
+  delivery_memo: string | null;
+  member: { name: string; login_id: string } | null;
+  order_items: {
+    id: string;
+    product_name: string;
+    option_label: string | null;
+    sku: string;
+    unit_price: number;
+    quantity: number;
+    line_amount: number;
+  }[];
+  payments: {
+    payment_key: string;
+    method: string | null;
+    status: string;
+    approved_amount: number;
+    canceled_amount: number;
+    approved_at: string | null;
+  }[];
+  order_status_history: {
+    id: number;
+    from_status: string | null;
+    to_status: string;
+    actor: string;
+    reason: string | null;
+    created_at: string;
+  }[];
+};
