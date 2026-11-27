@@ -69,14 +69,14 @@
   "legal": {
     "_note": "법적 효력이 있는 문구. 기계번역 금지 — 미번역 시 한국어로 폴백한다.",
     "business": {
-      "companyName": "법인명(상호)케이에스브이이스포츠코리아 주식회사",
-      "representative": "대표자(성명)아놀드원허사업자",
-      "mailOrderNo": "통신판매업 신고제 2024-서울강남-01127 호",
-      "phone": "전화010-8114-3445",
-      "address": "주소06100 서울특별시 강남구 봉은사로49길 38 (논현동) 1층",
-      "registrationNo": "등록번호 안내789-88-00514",
+      "companyName": "법인명(상호) : 케이에스브이이스포츠코리아 주식회사",
+      "representative": "대표자(성명) : 아놀드원허",
+      "mailOrderNo": "통신판매업 신고 : 제2024-서울강남-01127호",
+      "phone": "전화 : 010-8114-3445",
+      "address": "주소 : 06100 서울특별시 강남구 봉은사로49길 38 (논현동) 1층",
+      "registrationNo": "사업자등록번호 : 789-88-00514",
       "registrationCheck": "[사업자정보확인]",
-      "privacyOfficer": "개인정보보호책임자케이에스브이이스포츠코리아주식회사",
+      "privacyOfficer": "개인정보보호책임자 : 케이에스브이이스포츠코리아 주식회사",
       "copyright": "COPYRIGHT © 케이에스브이이스포츠코리아 주식회사. All rights reserved."
     }
   },

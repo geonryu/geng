@@ -58,7 +58,10 @@ const SOCIAL_LINKS = [
  * 법적 표기라 기계번역 대상에서 제외한다 (dictionaries 의 legal.business).
  */
 
-const OFFICE_HOURS = ["AM 10:00 ~ PM 12:00", "PM 01:00 ~ 05:00"];
+/** 사업자등록번호(숫자만) — 공정위 사업자정보 확인 링크용. 표시 문구는 dictionaries 의 legal.business.registrationNo */
+const BUSINESS_REGISTRATION_NO = "7898800514";
+
+const OFFICE_HOURS =["AM 10:00 ~ PM 12:00", "PM 01:00 ~ 05:00"];
 
 function BusinessInfo({
   dict,
@@ -75,9 +78,15 @@ function BusinessInfo({
       <p>{business.representative}</p>
       <p>
         {business.registrationNo}{" "}
-        <LocaleLink href="/business-info" className="underline">
+        {/* 전자상거래법상 사업자정보 확인 링크 — 공정위 통신판매사업자 정보공개 페이지 */}
+        <a
+          href={`https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${BUSINESS_REGISTRATION_NO}`}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="underline"
+        >
           {business.registrationCheck}
-        </LocaleLink>
+        </a>
       </p>
       <p>{business.mailOrderNo}</p>
       <p>{business.phone}</p>
