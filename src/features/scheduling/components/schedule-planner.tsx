@@ -40,7 +40,7 @@ export function SchedulePlanner({
   const [target, setTarget] = useState<ScheduleTargetId>("product");
   const [transition, setTransition] = useState<ScheduleTransitionId>("on_sale");
   const [slot, setSlot] = useState<string>();
-  const [channels, setChannels] = useState<string[]>(["cafe24"]);
+  const [channels, setChannels] = useState<string[]>([]);
   const [bannerActive, setBannerActive] = useState("true");
 
   const transitionInfo = SCHEDULE_TRANSITIONS.find((item) => item.id === transition);
@@ -123,7 +123,7 @@ export function SchedulePlanner({
       </FormField>
 
       {target === "product" && (
-        <FormField label="반영할 채널">
+        <FormField label="함께 반영할 외부 채널 (선택)">
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {SALES_CHANNELS.map((channel) => {
               const checked = channels.includes(channel.id);
@@ -143,7 +143,9 @@ export function SchedulePlanner({
             })}
           </div>
           <p className="text-[12px] text-muted">
-            카페24는 API 로 바로 바뀝니다. 다른 채널은 아직 API 가 없어 실행 기록에 실패로 남으니, 그 채널 관리자에서 직접 바꿔 주세요.
+            {channels.length === 0
+              ? "고르지 않으면 자사몰 상품 상태만 바뀝니다."
+              : "자사몰과 함께 고른 채널에도 반영합니다. 카페24는 API 로 바로 바뀌고, 다른 채널은 아직 API 가 없어 실행 기록에 실패로 남으니 그 채널 관리자에서 직접 바꿔 주세요."}
           </p>
         </FormField>
       )}

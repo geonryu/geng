@@ -193,10 +193,14 @@ src/
 
 ## 8. 명령어
 
-- 개발: `pnpm dev`
-- 빌드: `pnpm build`
-- 타입체크: `pnpm typecheck`
-- 린트: `pnpm lint`
+패키지 매니저는 **npm** 이다 (`package-lock.json`). pnpm 을 실행하면 node_modules 구조가 바뀌니 쓰지 않는다.
+
+- 개발: `npm run dev`
+- 빌드: `npm run build`
+- 타입체크: `npm run typecheck`
+- 린트: `npm run lint`
+- 단위 테스트: `npm test` (vitest)
+- DB 함수 테스트: `src/db/tests/*.sql` 을 Supabase SQL Editor 에서 실행 (rollback 되며 `ALL PASSED` 확인)
 
 ---
 

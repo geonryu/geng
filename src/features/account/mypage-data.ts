@@ -18,7 +18,6 @@ export const SIDE_NAV_GROUPS: SideNavGroup[] = [
     title: "개인정보",
     items: [
       { label: "회원정보 수정", href: "/mypage/profile" },
-      { label: "환불계좌관리", href: "/mypage/refund-account" },
       { label: "배송주소록 관리", href: "/mypage/addresses" },
       { label: "회원탈퇴", href: "/mypage/withdraw" },
     ],

@@ -14,6 +14,7 @@ import {
 import { Logo } from "@/components/ui/logo";
 import { SearchField } from "@/components/ui/search-field";
 import { logout } from "@/features/account/actions";
+import { localeHref } from "@/i18n/config";
 import { useDict, useLocale } from "@/i18n/locale-context";
 import { LocaleField } from "@/i18n/locale-field";
 
@@ -33,7 +34,7 @@ const NAV_ITEMS = [
   { key: "pro", href: "/pro" },
   { key: "genrang", href: "/genrang" },
   { key: "shop", href: "/shop" },
-  { key: "qna", href: "/qna" },
+  { key: "qna", href: "/support/faq" },
 ] as const;
 
 const SLOGAN_MESSAGES = ["#CHANGE THE GAME", "#CHANGE THE WORLD"];
@@ -144,7 +145,7 @@ export function SiteHeader({
 
           <div className="flex items-center gap-3 lg:gap-4">
             <div className="hidden lg:block">
-              <SearchField className="w-[236px]" />
+              <SearchField className="w-[236px]" action={localeHref(locale, "/search")} />
             </div>
 
             {/* MO: 장바구니 · 마이페이지 아이콘 — node 290:13071 */}
@@ -167,7 +168,7 @@ export function SiteHeader({
 
         <Container>
           <div id="mobile-nav" hidden={!open} className="pb-2 lg:hidden">
-            <SearchField className="mt-2" />
+            <SearchField className="mt-2" action={localeHref(locale, "/search")} />
             <ul className="mt-2 flex flex-col text-[16px] font-bold text-ink">
               {NAV_ITEMS.map((item) => (
                 <li

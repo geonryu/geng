@@ -419,3 +419,102 @@ export async function cancelOrderPayment(
 
   return { ok: false, message: "출고 준비가 시작된 주문은 취소할 수 없습니다. 반품으로 접수해주세요." };
 }
+
+// ── 반품 환불 (부분취소) ──────────────────────────────────────────────────────
+
+export type ClaimRefundQuote = {
+  itemsAmount: number;
+  couponShare: number;
+  shippingDeduction: number;
+  cashAmount: number;
+  pointsRestore: number;
+  pointsRevoke: number;
+  revokeShortage: number;
+};
+
+export async function quoteClaimRefund(db: Db, claimId: string): Promise<ClaimRefundQuote> {
+  const { data, error } = await db.rpc("quote_claim_refund", { p_claim_id: claimId });
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, number>;
+  return {
+    itemsAmount: row.items_amount,
+    couponShare: row.coupon_share,
+    shippingDeduction: row.shipping_deduction,
+    cashAmount: row.cash_amount,
+    pointsRestore: row.points_restore,
+    pointsRevoke: row.points_revoke,
+    revokeShortage: row.revoke_shortage,
+  };
+}
+
+/**
+ * 회수 확인(collected)된 반품의 환불 실행.
+ * 1) 견적(quote_claim_refund) → 2) 토스 부분취소(견적의 결제수단 환불액) → 3) complete_claim_refund 로 장부 확정.
+ * 토스 취소가 실패하면 장부를 건드리지 않는다. 취소는 됐는데 3)이 실패하면 같은 멱등키로 다시 실행해 이어 간다.
+ */
+export async function refundClaim(
+  db: Db,
+  claimId: string,
+  actorId: string,
+): Promise<{ ok: true; quote: ClaimRefundQuote } | { ok: false; message: string }> {
+  const { data: claim } = await db
+    .from("claims")
+    .select("id, status, claim_type, order_id, refund_bank, refund_account_number, refund_holder_name")
+    .eq("id", claimId)
+    .maybeSingle();
+  if (!claim || claim.claim_type !== "return") return { ok: false, message: "반품 건을 찾을 수 없습니다." };
+  if (claim.status !== "collected") return { ok: false, message: "회수 확인된 반품만 환불할 수 있습니다." };
+
+  // 결제수단 환불액을 클레임에 고정한다 (처음 한 번). 재시도는 같은 금액 · 같은 멱등키로 토스에 요청된다.
+  const { data: fixedCash, error: beginError } = await db.rpc("begin_claim_refund", { p_claim_id: claimId });
+  if (beginError) return { ok: false, message: beginError.message };
+  const quote = await quoteClaimRefund(db, claimId);
+  if (quote.cashAmount !== Number(fixedCash)) {
+    return { ok: false, message: "환불 금액이 확정값과 다릅니다. 관리자 확인이 필요합니다." };
+  }
+
+  if (quote.cashAmount > 0) {
+    const { data: paymentRow } = await db
+      .from("payments")
+      .select("payment_key, method")
+      .eq("order_id", claim.order_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!paymentRow) return { ok: false, message: "결제 정보를 찾을 수 없습니다." };
+
+    const virtualAccount = paymentRow.method === "가상계좌";
+    if (virtualAccount && !(claim.refund_bank && claim.refund_account_number && claim.refund_holder_name)) {
+      return { ok: false, message: "가상계좌 결제 건은 환불 계좌가 필요합니다." };
+    }
+
+    try {
+      const canceled = await cancelPayment(String(paymentRow.payment_key), {
+        reason: "반품 환불",
+        cancelAmount: quote.cashAmount,
+        idempotencyKey: `claim-${claimId}`,
+        refundReceiveAccount: virtualAccount
+          ? {
+              bank: String(claim.refund_bank),
+              accountNumber: String(claim.refund_account_number),
+              holderName: String(claim.refund_holder_name),
+            }
+          : undefined,
+      });
+      await recordPayment(db, String(claim.order_id), canceled.payment, canceled.raw);
+    } catch (error) {
+      if (error instanceof TossApiError) return { ok: false, message: `토스 환불 실패: ${error.message}` };
+      throw error;
+    }
+  }
+
+  const { error } = await db.rpc("complete_claim_refund", {
+    p_claim_id: claimId,
+    p_cash_canceled: quote.cashAmount,
+    p_actor: actorId,
+  });
+  if (error) {
+    return { ok: false, message: `환불은 처리됐지만 장부 확정에 실패했습니다. 다시 실행해주세요. (${error.message})` };
+  }
+  return { ok: true, quote };
+}

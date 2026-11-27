@@ -6,7 +6,9 @@ import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MyPageShell } from "@/features/account/components/mypage-shell";
 import { getCurrentMember, getMemberSummary } from "@/features/account/queries";
+import { ReviewWriteItem } from "@/features/products/components/review-write-form";
 import { listMemberReviews } from "@/features/products/queries";
+import { listReviewableItems } from "@/features/products/review-queries";
 import { loginPath } from "@/i18n/server";
 
 export const metadata: Metadata = {
@@ -21,9 +23,10 @@ export default async function MyPageReviewsPage() {
   const member = await getCurrentMember();
   if (!member) redirect(await loginPath("/mypage/reviews"));
 
-  const [summary, reviews] = await Promise.all([
+  const [summary, reviews, reviewable] = await Promise.all([
     getMemberSummary(member.id),
     listMemberReviews(member.id),
+    listReviewableItems(member.id),
   ]);
 
   return (
@@ -37,9 +40,28 @@ export default async function MyPageReviewsPage() {
       />
 
       <MyPageShell member={member} summary={summary} activeHref="/mypage/reviews">
+        {/* 작성 가능한 후기 — 배송완료 주문 상품 중 후기가 없는 것 (create_review 자격과 같다) */}
         <section className="flex flex-col gap-5">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-[16px] font-bold text-ink">상품후기</h2>
+            <h2 className="text-[16px] font-bold text-ink">작성 가능한 후기</h2>
+            <span className="text-[14px] text-muted">{reviewable.length}건</span>
+          </div>
+          {reviewable.length === 0 ? (
+            <p className="border-y border-line py-8 text-center text-[14px] text-muted">
+              배송이 완료된 주문 상품이 있으면 이곳에서 후기를 작성할 수 있습니다.
+            </p>
+          ) : (
+            <ul className="flex flex-col border-t border-ink">
+              {reviewable.map((item) => (
+                <ReviewWriteItem key={item.orderItemId} item={item} />
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-5 pt-6">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-[16px] font-bold text-ink">작성한 후기</h2>
             <span className="text-[14px] text-muted">{reviews.length}건</span>
           </div>
 

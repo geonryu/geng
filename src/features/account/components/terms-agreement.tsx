@@ -4,6 +4,9 @@ import { useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronRightIcon, ChevronToggleIcon } from "@/components/ui/icons";
+import { LocaleLink } from "@/components/ui/locale-link";
+import { PRIVACY, TERMS as TERMS_DOC } from "@/features/legal/policies";
+import type { PolicyDocument } from "@/features/legal/types";
 
 /**
  * 약관 동의 — node 277:8013
@@ -19,6 +22,15 @@ const TERMS = [
   { id: "privacy", label: "[필수] 개인정보 수집 및 이용 동의", required: true },
   { id: "marketing", label: "[선택] 쇼핑정보 수신 동의", required: false },
 ] as const;
+
+/** 전문 보기 — 필수 약관은 정책 페이지와 같은 원문, 선택 항목은 짧은 안내만 둔다. */
+const TERM_DOCS: Partial<Record<string, { doc: PolicyDocument; href: string }>> = {
+  service: { doc: TERMS_DOC, href: "/terms" },
+  privacy: { doc: PRIVACY, href: "/privacy" },
+};
+
+const MARKETING_DESCRIPTION =
+  "할인 · 이벤트 · 신상품 소식 등 쇼핑 정보를 SMS 또는 이메일로 받아보실 수 있습니다. 동의하지 않아도 회원가입과 서비스 이용에는 제한이 없으며, 수신 동의는 마이페이지에서 언제든 철회할 수 있습니다.";
 
 const MARKETING_CHANNELS = [
   { id: "sms", label: "SMS 수신" },
@@ -96,8 +108,7 @@ export function TermsAgreement({
                 id={`term-body-${term.id}`}
                 className="mb-2 max-h-[180px] overflow-y-auto rounded-field bg-surface-soft p-4 text-[13px] text-muted"
               >
-                약관 전문은 콘텐츠 관리에서 등록합니다. 아직 등록된 내용이
-                없습니다.
+                <TermBody id={term.id} />
               </div>
             )}
 
@@ -127,6 +138,44 @@ export function TermsAgreement({
         <p key={message} className="text-[13px] text-sale">
           {message}
         </p>
+      ))}
+    </div>
+  );
+}
+
+function TermBody({ id }: { id: string }) {
+  const entry = TERM_DOCS[id];
+  if (!entry) return <p>{MARKETING_DESCRIPTION}</p>;
+
+  const { doc, href } = entry;
+  return (
+    <div className="flex flex-col gap-3 text-[13px]/[1.6]">
+      <p className="flex items-center justify-between gap-2">
+        <span className="font-bold text-ink">{doc.title}</span>
+        <LocaleLink
+          href={href}
+          target="_blank"
+          className="shrink-0 text-ink underline"
+        >
+          전체 페이지로 보기
+        </LocaleLink>
+      </p>
+      {doc.intro && <p>{doc.intro}</p>}
+      {doc.sections.map((section) => (
+        <div key={section.heading} className="flex flex-col gap-1">
+          <p className="font-bold text-ink">{section.heading}</p>
+          {section.paragraphs?.map((text) => <p key={text}>{text}</p>)}
+          {section.bullets?.map((item) => <p key={item}>∙ {item}</p>)}
+          {section.table?.rows.map((row) => (
+            <p key={row.join("|")}>
+              ∙{" "}
+              {row
+                .map((cell, index) => `${section.table?.head[index] ?? ""}: ${cell}`)
+                .join(" / ")}
+            </p>
+          ))}
+          {section.after?.map((text) => <p key={text}>{text}</p>)}
+        </div>
       ))}
     </div>
   );

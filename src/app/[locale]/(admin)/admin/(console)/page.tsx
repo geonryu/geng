@@ -5,7 +5,7 @@ import { LocaleLink } from "@/components/ui/locale-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { requireAdmin } from "@/features/admin/auth";
 import { getDashboard } from "@/features/admin/queries";
-import { SALES_CHANNELS, channelLabel } from "@/features/orders/channels";
+import { OWN_CHANNEL, SALES_CHANNELS, channelLabel } from "@/features/orders/channels";
 import { transitionLabel } from "@/features/scheduling/types";
 import { kstDate, kstTime } from "@/lib/utils/kst";
 import { formatWon } from "@/lib/utils/price";
@@ -114,7 +114,7 @@ export default async function AdminDashboardPage() {
           {/* 채널별 — 가로 막대 + 숫자 */}
           <div className="flex flex-col gap-3 rounded-field border border-line p-5">
             <p className="text-[13px] text-muted">채널별 최근 7일 주문</p>
-            {SALES_CHANNELS.map((channel) => {
+            {[OWN_CHANNEL, ...SALES_CHANNELS].map((channel) => {
               const value = d.byChannel.get(channel.id) ?? 0;
               return (
                 <div key={channel.id} className="grid grid-cols-[88px_1fr_48px] items-center gap-3 text-[13px]">

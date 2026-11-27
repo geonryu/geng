@@ -8,6 +8,7 @@ import { getCurrentMember, listAddresses } from "@/features/account/queries";
 import { getCart } from "@/features/cart/queries";
 import { CheckoutForm } from "@/features/checkout/components/checkout-form";
 import { shippingFeeFor } from "@/features/checkout/pricing";
+import { getPointBalance, listMemberCoupons } from "@/features/rewards/queries";
 import { loginPath } from "@/i18n/server";
 
 export const metadata: Metadata = {
@@ -30,7 +31,12 @@ export default async function CheckoutPage(props: PageProps<"/[locale]/checkout"
   const raw = typeof search.items === "string" ? search.items : "";
   const ids = raw.split(",").filter((id) => UUID.test(id));
 
-  const [cart, addresses] = await Promise.all([getCart(member.id), listAddresses(member.id)]);
+  const [cart, addresses, coupons, pointBalance] = await Promise.all([
+    getCart(member.id),
+    listAddresses(member.id),
+    listMemberCoupons(member.id),
+    getPointBalance(member.id),
+  ]);
   const lines = cart.filter((line) => ids.includes(line.id) && line.purchasable);
 
   const itemsAmount = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
@@ -60,6 +66,8 @@ export default async function CheckoutPage(props: PageProps<"/[locale]/checkout"
           itemsAmount={itemsAmount}
           shippingAmount={shippingAmount}
           customerKey={member.id}
+          coupons={coupons.filter((coupon) => coupon.usable)}
+          pointBalance={pointBalance}
           customer={{ name: member.name, email: member.email, phone: member.phone ?? "" }}
           defaultRecipient={
             address

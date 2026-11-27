@@ -165,7 +165,10 @@ export async function submitInventoryImport(_prev: ImportState, formData: FormDa
   }
 
   const current = await currentQuantities(preview.rows);
-  const changed = preview.rows.filter((row) => current.get(row.sku) !== row.quantity);
+  // before = 커밋 요청 시점의 수량. 잡은 덮어쓰지 않고 (업로드값 − before) 만큼만 반영한다 (0017_inventory_delta).
+  const changed = preview.rows
+    .filter((row) => current.get(row.sku) !== row.quantity)
+    .map((row) => ({ ...row, before: current.get(row.sku) ?? null }));
   if (changed.length === 0) return { message: "바뀐 재고가 없습니다." };
 
   const result = await queueJob(

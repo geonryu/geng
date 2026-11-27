@@ -64,8 +64,18 @@ export async function getDashboard() {
     lowStock,
     upcoming,
   ] = await Promise.all([
-    supabase.from("unified_orders").select("total_amount, currency").gte("ordered_at", todayStart),
-    supabase.from("unified_orders").select("channel, ordered_at").gte("ordered_at", weekStart).limit(10000),
+    // 자사몰 주문 + 외부 채널 사본 (admin_orders_v). 결제 전 · 만료 주문은 매출로 세지 않는다.
+    supabase
+      .from("admin_orders_v")
+      .select("total_amount, currency")
+      .gte("ordered_at", todayStart)
+      .not("status", "in", "(pending_payment,expired)"),
+    supabase
+      .from("admin_orders_v")
+      .select("channel, ordered_at")
+      .gte("ordered_at", weekStart)
+      .not("status", "in", "(pending_payment,expired)")
+      .limit(10000),
     count(
       supabase
         .from("schedules")

@@ -24,17 +24,24 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { iaId: "ADM-ORD-001", label: "통합 주문", href: "/admin/orders", ready: true },
       { iaId: "ADM-ORD-004", label: "주문 CSV 업로드", href: "/admin/orders/import", ready: true },
-      { iaId: "ADM-CLM-001", label: "교환/반품/환불", href: "/admin/claims", ready: false },
+      { iaId: "ADM-CLM-001", label: "교환/반품", href: "/admin/claims", ready: true },
+      // Pasto 연동은 이번 범위 밖 — 그 전까지 출고 단계는 주문 상세에서 수동 전환한다.
       { iaId: "ADM-FUL-001", label: "출고/배송", href: "/admin/fulfillment", ready: false },
     ],
   },
   {
-    title: "상품 · 예약",
-    area: "schedules",
+    title: "상품",
+    area: "products",
     items: [
-      { iaId: "ADM-SCH-001", label: "예약 캘린더", href: "/admin/schedules", ready: true },
-      { iaId: "ADM-PROD-001", label: "상품 관리", href: "/admin/products", ready: false },
+      { iaId: "ADM-PROD-001", label: "상품 관리", href: "/admin/products", ready: true },
+      { iaId: "ADM-PROD-004", label: "상품 Q&A", href: "/admin/products/questions", ready: true },
+      { iaId: "ADM-SRCH-001", label: "검색 키워드", href: "/admin/search/keywords", ready: true },
     ],
+  },
+  {
+    title: "예약",
+    area: "schedules",
+    items: [{ iaId: "ADM-SCH-001", label: "예약 캘린더", href: "/admin/schedules", ready: true }],
   },
   {
     title: "재고",
@@ -47,20 +54,39 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     title: "콘텐츠",
     area: "content",
-    items: [{ iaId: "ADM-CONT-001", label: "메인 콘텐츠", href: "/admin/content/home", ready: false }],
+    items: [
+      { iaId: "ADM-CONT-001", label: "배너", href: "/admin/content/banners", ready: true },
+      { iaId: "ADM-CONT-002", label: "릴리즈 스트립", href: "/admin/content/releases", ready: true },
+      { iaId: "ADM-CONT-003", label: "진열 탭", href: "/admin/content/showcase", ready: true },
+    ],
+  },
+  {
+    title: "고객센터",
+    area: "support",
+    items: [
+      { iaId: "ADM-CS-001", label: "1:1 문의", href: "/admin/support/inquiries", ready: true },
+      { iaId: "ADM-CS-002", label: "공지사항", href: "/admin/support/notices", ready: true },
+      { iaId: "ADM-CS-003", label: "FAQ", href: "/admin/support/faqs", ready: true },
+    ],
+  },
+  {
+    title: "프로모션",
+    area: "promotions",
+    items: [
+      { iaId: "ADM-PRM-001", label: "쿠폰", href: "/admin/coupons", ready: true },
+      { iaId: "ADM-PRM-002", label: "적립금", href: "/admin/points", ready: true },
+    ],
   },
   {
     title: "채널",
     area: "channels",
-    items: [
-      { iaId: "ADM-CH-003", label: "연동 오류/재처리", href: "/admin/channels/errors", ready: true },
-      { iaId: "ADM-SRCH-001", label: "검색 키워드", href: "/admin/search/keywords", ready: false },
-    ],
+    items: [{ iaId: "ADM-CH-003", label: "연동 오류/재처리", href: "/admin/channels/errors", ready: true }],
   },
   {
     title: "설정",
     area: "settings",
     items: [
+      { iaId: "ADM-CONF-001", label: "쇼핑몰 설정", href: "/admin/settings/shop", ready: true },
       { iaId: "ADM-CONF-002", label: "관리자 계정", href: "/admin/admins", ready: true },
       { iaId: "ADM-LOG-001", label: "변경 이력", href: "/admin/audit-logs", ready: true },
     ],

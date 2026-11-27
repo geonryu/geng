@@ -161,3 +161,82 @@ export const getMemberOrder = cache(
     };
   },
 );
+
+// ── 교환 · 반품 ───────────────────────────────────────────────────────────────
+
+export const CLAIM_STATUS_LABEL: Record<string, string> = {
+  requested: "접수",
+  approved: "승인 · 회수 대기",
+  rejected: "거절",
+  collected: "회수 완료 · 처리 중",
+  completed: "완료",
+};
+export const CLAIM_REASON_LABEL: Record<string, string> = {
+  change_of_mind: "단순 변심",
+  defect: "상품 불량",
+  wrong_item: "오배송",
+};
+
+export type MemberClaim = {
+  id: string;
+  orderNo: string;
+  claimType: "return" | "exchange";
+  reasonType: string;
+  status: string;
+  createdAt: string;
+  refundCashAmount: number | null;
+  refundPointsRestore: number | null;
+  items: { orderItemId: string; productName: string; optionLabel: string | null; quantity: number }[];
+};
+
+/** 회원 교환 · 반품 내역 (RLS: claims_select_own). 환불 계좌 컬럼은 고르지 않는다. */
+export const listMemberClaims = cache(async (memberId: string): Promise<MemberClaim[]> => {
+  if (!hasSupabaseEnv()) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("claims")
+    .select(
+      "id, claim_type, reason_type, status, created_at, refund_cash_amount, refund_points_restore, " +
+        "order:orders(order_no), claim_items(order_item_id, quantity, order_item:order_items(product_name, option_label))",
+    )
+    .eq("member_id", memberId)
+    .order("created_at", { ascending: false });
+
+  return ((data ?? []) as unknown as {
+    id: string;
+    claim_type: "return" | "exchange";
+    reason_type: string;
+    status: string;
+    created_at: string;
+    refund_cash_amount: number | null;
+    refund_points_restore: number | null;
+    order: { order_no: string } | null;
+    claim_items: {
+      order_item_id: string;
+      quantity: number;
+      order_item: { product_name: string; option_label: string | null } | null;
+    }[];
+  }[]).map((row) => ({
+    id: row.id,
+    orderNo: row.order?.order_no ?? "-",
+    claimType: row.claim_type,
+    reasonType: row.reason_type,
+    status: row.status,
+    createdAt: row.created_at,
+    refundCashAmount: row.refund_cash_amount,
+    refundPointsRestore: row.refund_points_restore,
+    items: row.claim_items.map((item) => ({
+      orderItemId: item.order_item_id,
+      productName: item.order_item?.product_name ?? "-",
+      optionLabel: item.order_item?.option_label ?? null,
+      quantity: item.quantity,
+    })),
+  }));
+});
+
+export const getReturnFee = cache(async (): Promise<number> => {
+  if (!hasSupabaseEnv()) return 3000;
+  const supabase = await createClient();
+  const { data } = await supabase.from("shop_settings").select("return_fee").maybeSingle();
+  return Number(data?.return_fee ?? 3000);
+});

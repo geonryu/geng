@@ -7,7 +7,14 @@ import { NoticeBox } from "@/components/ui/notice-box";
 import { MyPageShell } from "@/features/account/components/mypage-shell";
 import { getCurrentMember, getMemberSummary } from "@/features/account/queries";
 import { CancelOrder } from "@/features/orders/components/cancel-order";
-import { getMemberOrder } from "@/features/orders/member-queries";
+import { ClaimRequest } from "@/features/orders/components/claim-request";
+import {
+  CLAIM_REASON_LABEL,
+  CLAIM_STATUS_LABEL,
+  getMemberOrder,
+  getReturnFee,
+  listMemberClaims,
+} from "@/features/orders/member-queries";
 import { ORDER_STATUS_LABEL, isMemberCancelable } from "@/features/orders/state";
 import { bankName } from "@/features/payments/banks";
 import { loginPath } from "@/i18n/server";
@@ -25,8 +32,25 @@ export default async function MyPageOrderDetailPage(props: PageProps<"/[locale]/
   if (!member) redirect(await loginPath(`/mypage/orders/${orderNo}`));
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(orderNo)) notFound();
 
-  const [summary, order] = await Promise.all([getMemberSummary(member.id), getMemberOrder(member.id, orderNo)]);
+  const [summary, order, claims, returnFee] = await Promise.all([
+    getMemberSummary(member.id),
+    getMemberOrder(member.id, orderNo),
+    listMemberClaims(member.id),
+    getReturnFee(),
+  ]);
   if (!order) notFound();
+
+  const orderClaims = claims.filter((claim) => claim.orderNo === order.orderNo);
+  // 반품 가능 수량 = 주문 수량 − (거절 제외) 반품 신청 수량
+  const returnedOf = (orderItemId: string) =>
+    orderClaims
+      .filter((claim) => claim.claimType === "return" && claim.status !== "rejected")
+      .flatMap((claim) => claim.items)
+      .filter((item) => item.orderItemId === orderItemId)
+      .reduce((sum, item) => sum + item.quantity, 0);
+  const claimable =
+    (order.status === "shipped" || order.status === "delivered") &&
+    !orderClaims.some((claim) => ["requested", "approved", "collected"].includes(claim.status));
 
   const va = order.payment?.virtualAccount ?? null;
   const cancelable = isMemberCancelable(order.status);
@@ -54,6 +78,35 @@ export default async function MyPageOrderDetailPage(props: PageProps<"/[locale]/
             </div>
             {cancelable && <CancelOrder orderNo={order.orderNo} needsRefundAccount={needsRefundAccount} />}
           </div>
+
+          {claimable && (
+            <ClaimRequest
+              orderNo={order.orderNo}
+              returnFee={returnFee}
+              needsRefundAccount={order.payment?.method === "가상계좌"}
+              items={order.items.map((item) => ({
+                id: item.id,
+                productName: item.productName,
+                optionLabel: item.optionLabel,
+                quantity: item.quantity,
+                returnable: Math.max(0, item.quantity - returnedOf(item.id)),
+              }))}
+            />
+          )}
+
+          {orderClaims.length > 0 && (
+            <NoticeBox
+              title="교환/반품 진행"
+              items={orderClaims.map(
+                (claim) =>
+                  `${kstDateTime(claim.createdAt)} · ${claim.claimType === "return" ? "반품" : "교환"} (${
+                    CLAIM_REASON_LABEL[claim.reasonType] ?? claim.reasonType
+                  }) · ${CLAIM_STATUS_LABEL[claim.status] ?? claim.status}${
+                    claim.refundCashAmount !== null ? ` · 환불 ${formatWon(claim.refundCashAmount)}원` : ""
+                  }`,
+              )}
+            />
+          )}
 
           {order.status === "awaiting_deposit" && va && (
             <NoticeBox

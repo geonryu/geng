@@ -169,7 +169,7 @@ export const commitInventoryImport = inngest.createFunction(
 
     const runIds = await step.run("upsert-and-queue", async () => {
       const db = createAdminClient();
-      const rows = await loadRows<InventoryCsvRow>(jobId);
+      const rows = await loadRows<InventoryCsvRow & { before?: number | null }>(jobId);
       const skus = rows.map((row) => row.sku);
 
       let existing = 0;
@@ -181,20 +181,22 @@ export const commitInventoryImport = inngest.createFunction(
         existing += count ?? 0;
       }
 
+      // 덮어쓰기 대신 변화량 반영 — 업로드 요청 이후 주문 차감 · 취소 복원을 보존한다 (0017_inventory_delta).
       for (const part of chunks(rows)) {
-        const { error } = await db.from("inventory_items").upsert(
-          part.map((row) => ({
-            sku: row.sku,
-            name: row.name,
-            quantity: row.quantity,
-            updated_by: actorId,
-          })),
-          { onConflict: "sku" },
-        );
+        const { error } = await db.rpc("apply_inventory_upload", {
+          p_rows: part.map((row) => ({ sku: row.sku, name: row.name, quantity: row.quantity, before: row.before ?? null })),
+          p_actor: actorId,
+        });
         if (error) throw new Error(error.message);
       }
 
-      const quantities = new Map(rows.map((row) => [row.sku, row.quantity]));
+      // 채널에는 변화량 반영 후의 실제 수량을 보낸다
+      const quantities = new Map<string, number>();
+      for (const part of chunks(skus)) {
+        const { data: items, error } = await db.from("inventory_items").select("sku, quantity").in("sku", part);
+        if (error) throw new Error(error.message);
+        for (const item of items ?? []) quantities.set(item.sku as string, item.quantity as number);
+      }
       const ids: number[] = [];
       for (const part of chunks(skus)) {
         const { data: mappings, error } = await db

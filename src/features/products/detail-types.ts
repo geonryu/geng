@@ -25,6 +25,8 @@ export type ProductReview = {
   title: string;
   body: string;
   imageSrc?: string;
+  /** 1~5. 외부몰 미러 · 시안 목업은 없을 수 있다 */
+  rating?: number;
 };
 
 /** Q&A — node 277:8379 */
@@ -34,6 +36,10 @@ export type ProductQuestion = {
   /** 비밀글이면 본문 대신 자물쇠 문구가 나온다 (node 277:8387) */
   secret?: boolean;
   title: string;
+  /** 질문 본문 — 비밀글은 작성자에게만 내려간다 */
+  body?: string;
+  /** 보는 사람이 작성자이면 비밀글이어도 제목 · 본문 · 답변을 보여준다 */
+  mine?: boolean;
   author: string;
   date: string;
   answer?: {

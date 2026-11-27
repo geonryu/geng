@@ -106,7 +106,7 @@ export const getMemberSummary = cache(
 
     const supabase = await createClient();
 
-    const [orders, ownOrders, wishlist] = await Promise.all([
+    const [orders, ownOrders, wishlist, points, coupons] = await Promise.all([
       supabase
         .from("unified_orders")
         .select("total_amount")
@@ -121,16 +121,28 @@ export const getMemberSummary = cache(
         .from("wishlists")
         .select("product_id", { count: "exact", head: true })
         .eq("member_id", memberId),
+      // 적립금 잔액 = 원장 합계 (0014_rewards)
+      supabase.from("point_ledger").select("amount").eq("member_id", memberId),
+      supabase
+        .from("member_coupons")
+        .select("id, coupon:coupons(is_active, valid_until)")
+        .eq("member_id", memberId)
+        .is("used_at", null),
     ]);
+    const now = Date.now();
+    const usableCoupons = ((coupons.data ?? []) as unknown as {
+      coupon: { is_active: boolean; valid_until: string | null } | null;
+    }[]).filter((row) => row.coupon?.is_active && (!row.coupon.valid_until || Date.parse(row.coupon.valid_until) > now));
 
     const rows = [...(orders.data ?? []), ...(ownOrders.data ?? [])];
 
     return {
       totalOrderAmount: rows.reduce((sum, row) => sum + row.total_amount, 0),
       orderCount: rows.length,
-      points: 0,
+      points: (points.data ?? []).reduce((sum, row) => sum + (row.amount as number), 0),
+      // 예치금은 범위 밖 (선불전자지급수단 검토 전)
       deposit: 0,
-      coupons: 0,
+      coupons: usableCoupons.length,
       wishlistCount: wishlist.count ?? 0,
     };
   },

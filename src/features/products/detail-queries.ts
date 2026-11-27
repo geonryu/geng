@@ -1,7 +1,7 @@
 import { cache } from "react";
 
 import { PRODUCT_DETAILS } from "@/app/[locale]/(storefront)/products/[slug]/product-detail-data";
-import type { ProductDetail } from "@/features/products/detail-types";
+import type { ProductDetail, ProductQuestion, ProductReview } from "@/features/products/detail-types";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -90,4 +90,102 @@ function toDetail(row: ProductRow): Omit<ProductDetailResult, "productId"> {
       guides: [...(row.product_guides ?? [])].sort(bySort).map(({ id, label, content }) => ({ id, label, content })),
     },
   };
+}
+
+/**
+ * 상품후기 · Q&A — 상품 조회(getProductBySlug)와 따로 부른다. 비밀글 처리가 보는 사람에 따라
+ * 달라져서, 요청 단위 cache 로 묶인 상품 조회에 섞지 않는다.
+ *
+ * 비밀글은 RLS 가 공개 읽기라 본문 가리기를 여기서 한다: 작성자가 아니면 제목 · 본문 · 답변을
+ * 내려보내지 않는다.
+ */
+export const getProductFeedback = cache(
+  async (
+    productId: string,
+    viewerId: string | null,
+  ): Promise<{ reviews: ProductReview[]; questions: ProductQuestion[] }> => {
+    if (!hasSupabaseEnv()) return { reviews: [], questions: [] };
+
+    const supabase = await createClient();
+    const [reviews, questions] = await Promise.all([
+      supabase
+        .from("product_reviews")
+        .select("id, author, option_label, title, body, image_src, rating, created_at")
+        .eq("product_id", productId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("product_questions")
+        .select("id, member_id, status, secret, title, author, body, answer_body, answered_at, created_at")
+        .eq("product_id", productId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
+
+    const reviewRows = (reviews.data ?? []) as {
+      id: string;
+      author: string;
+      option_label: string | null;
+      title: string | null;
+      body: string;
+      image_src: string | null;
+      rating: number | null;
+      created_at: string;
+    }[];
+
+    const questionRows = (questions.data ?? []) as {
+      id: string;
+      member_id: string | null;
+      status: "pending" | "answered";
+      secret: boolean;
+      title: string;
+      author: string;
+      body: string | null;
+      answer_body: string[] | null;
+      answered_at: string | null;
+      created_at: string;
+    }[];
+
+    return {
+      reviews: reviewRows.map((row) => ({
+        id: row.id,
+        author: maskAuthor(row.author),
+        date: dotDate(row.created_at),
+        option: row.option_label ?? "-",
+        title: row.title ?? "",
+        body: row.body,
+        imageSrc: row.image_src ?? undefined,
+        rating: row.rating ?? undefined,
+      })),
+      questions: questionRows.map((row) => {
+        const mine = viewerId !== null && row.member_id === viewerId;
+        const hidden = row.secret && !mine;
+        return {
+          id: row.id,
+          status: row.status === "answered" ? "답변완료" : "답변대기",
+          secret: row.secret,
+          mine,
+          title: hidden ? "비밀글 입니다." : row.title,
+          body: hidden ? undefined : (row.body ?? undefined),
+          author: maskAuthor(row.author),
+          date: dotDate(row.created_at),
+          answer:
+            !hidden && row.answer_body && row.answer_body.length > 0
+              ? { body: row.answer_body, date: dotDate(row.answered_at ?? row.created_at) }
+              : undefined,
+        } satisfies ProductQuestion;
+      }),
+    };
+  },
+);
+
+/** 저장된 작성자 표기가 이미 마스킹(류****)돼 있으면 그대로, 아니면 첫 글자만 남긴다. */
+function maskAuthor(author: string) {
+  if (author.includes("*")) return author;
+  return `${author.slice(0, 1)}****`;
+}
+
+/** "2026.08.29" (KST) */
+function dotDate(value: string) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(value)).replace(/-/g, ".");
 }

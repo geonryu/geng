@@ -149,8 +149,8 @@ do $$
 begin
   assert not has_function_privilege('authenticated', 'transition_order(uuid, order_status, text, text, uuid)', 'execute'),
     '7: authenticated 는 transition_order 실행 불가';
-  assert not has_function_privilege('anon', 'create_order(jsonb, jsonb)', 'execute'), '7: anon 은 create_order 불가';
-  assert has_function_privilege('authenticated', 'create_order(jsonb, jsonb)', 'execute'), '7: authenticated 는 create_order 가능';
+  assert not has_function_privilege('anon', 'create_order(jsonb, jsonb, uuid, integer)', 'execute'), '7: anon 은 create_order 불가';
+  assert has_function_privilege('authenticated', 'create_order(jsonb, jsonb, uuid, integer)', 'execute'), '7: authenticated 는 create_order 가능';
 end $$;
 
 select 'ALL PASSED' as result;

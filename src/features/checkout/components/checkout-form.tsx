@@ -8,10 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormField } from "@/components/ui/form-field";
 import { NoticeBox } from "@/components/ui/notice-box";
+import { SelectField } from "@/components/ui/select-field";
 import { SummaryBar } from "@/components/ui/summary-bar";
-import { TextField } from "@/components/ui/text-field";
+import { BoxField, TextField } from "@/components/ui/text-field";
 import type { CartLine } from "@/features/cart/types";
-import { startCheckout } from "@/features/checkout/actions";
+import { previewCheckout, startCheckout, type CheckoutPreview } from "@/features/checkout/actions";
+import { couponBenefitText } from "@/features/rewards/format";
+import type { MemberCoupon } from "@/features/rewards/queries";
 import { localeHref } from "@/i18n/config";
 import { useLocale } from "@/i18n/locale-context";
 import { formatWon } from "@/lib/utils/price";
@@ -62,6 +65,8 @@ export function CheckoutForm({
   itemsAmount,
   shippingAmount,
   customerKey,
+  coupons,
+  pointBalance,
   customer,
   defaultRecipient,
 }: {
@@ -69,6 +74,8 @@ export function CheckoutForm({
   itemsAmount: number;
   shippingAmount: number;
   customerKey: string;
+  coupons: MemberCoupon[];
+  pointBalance: number;
   customer: { name: string; email: string; phone: string };
   defaultRecipient: Recipient;
 }) {
@@ -80,10 +87,36 @@ export function CheckoutForm({
   const [sdkReady, setSdkReady] = useState(false);
   const [widgetReady, setWidgetReady] = useState(false);
   const [amount, setAmount] = useState(itemsAmount + shippingAmount);
+  const [couponId, setCouponId] = useState("");
+  const [pointsInput, setPointsInput] = useState("");
+  const [preview, setPreview] = useState<CheckoutPreview | null>(null);
+  const cartItemIds = lines.map((line) => line.id);
+
   const [pending, startTransition] = useTransition();
   const widgets = useRef<TossWidgets | null>(null);
   // 가격 변경 안내 뒤 다시 누르면 방금 만든 주문(재고 선점됨)을 그대로 결제한다.
   const pendingOrder = useRef<{ orderNo: string; amount: number; orderName: string } | null>(null);
+
+  // 쿠폰 · 적립금이 바뀌면 DB 계산식으로 다시 미리보기 → 결제위젯 금액도 맞춘다.
+  const refreshPreview = (nextCouponId: string, nextPoints: number) => {
+    pendingOrder.current = null;
+    startTransition(async () => {
+      const result = await previewCheckout({
+        cartItemIds,
+        memberCouponId: nextCouponId || null,
+        points: nextPoints,
+      });
+      if (!result.ok) {
+        setMessage(result.message);
+        return;
+      }
+      setPreview(result.preview);
+      setPointsInput(result.preview.pointsUsed > 0 ? String(result.preview.pointsUsed) : "");
+      setMessage(result.preview.couponError);
+      setAmount(result.preview.totalAmount);
+      await widgets.current?.setAmount({ currency: "KRW", value: result.preview.totalAmount });
+    });
+  };
 
   useEffect(() => {
     if (!sdkReady || widgets.current || !window.TossPayments || !CLIENT_KEY) return;
@@ -113,9 +146,11 @@ export function CheckoutForm({
       const result = reused
         ? ({ ok: true, ...reused } as const)
         : await startCheckout({
-            cartItemIds: lines.map((line) => line.id),
+            cartItemIds,
             recipient: { ...recipient, memo },
             agreed: agreed as true,
+            memberCouponId: preview && preview.couponDiscount > 0 ? couponId || null : null,
+            points: preview?.pointsUsed ?? 0,
           });
       if (!result.ok) {
         setMessage(result.message);
@@ -207,16 +242,69 @@ export function CheckoutForm({
         </div>
       </section>
 
+      {/* 할인 — 쿠폰 1장 + 적립금. 금액은 DB 미리보기(preview_order_amount) 결과만 쓴다 */}
+      <section className="flex flex-col gap-4">
+        <h2 className="text-[18px] font-bold text-ink">할인</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <FormField label={`쿠폰 (보유 ${coupons.length}장)`}>
+            <SelectField
+              aria-label="쿠폰 선택"
+              value={couponId}
+              disabled={pending || coupons.length === 0}
+              onChange={(event) => {
+                setCouponId(event.target.value);
+                refreshPreview(event.target.value, Number(pointsInput) || 0);
+              }}
+            >
+              <option value="">{coupons.length === 0 ? "사용 가능한 쿠폰이 없습니다" : "쿠폰 선택 안 함"}</option>
+              {coupons.map((coupon) => (
+                <option key={coupon.id} value={coupon.id}>
+                  {coupon.name} · {couponBenefitText(coupon)}
+                  {coupon.minOrderAmount > 0 ? ` · ${formatWon(coupon.minOrderAmount)}원 이상` : ""}
+                </option>
+              ))}
+            </SelectField>
+          </FormField>
+          <FormField label={`적립금 (보유 ${formatWon(preview?.pointsBalance ?? pointBalance)}원)`}>
+            <div className="flex gap-2">
+              <BoxField
+                aria-label="사용할 적립금"
+                inputMode="numeric"
+                placeholder="0"
+                value={pointsInput}
+                disabled={pending || pointBalance <= 0}
+                onChange={(event) => setPointsInput(event.target.value.replace(/[^0-9]/g, ""))}
+                onBlur={() => refreshPreview(couponId, Number(pointsInput) || 0)}
+              />
+              <Button
+                size="md"
+                tone="outline"
+                className="shrink-0"
+                disabled={pending || pointBalance <= 0}
+                onClick={() => refreshPreview(couponId, pointBalance)}
+              >
+                전액 사용
+              </Button>
+            </div>
+          </FormField>
+        </div>
+      </section>
+
       {/* 결제 금액 */}
       <section className="flex flex-col gap-4">
         <h2 className="text-[18px] font-bold text-ink">결제 금액</h2>
         <SummaryBar
           cells={[
-            { label: "상품 금액", amount: formatWon(itemsAmount) },
-            { label: "배송비", amount: formatWon(shippingAmount) },
+            { label: "상품 금액", amount: formatWon(preview?.itemsAmount ?? itemsAmount) },
+            { label: "배송비", amount: formatWon(preview?.shippingAmount ?? shippingAmount) },
             { label: "최종 결제 금액", amount: formatWon(amount), emphasis: true },
           ]}
         />
+        {preview && (preview.couponDiscount > 0 || preview.pointsUsed > 0) && (
+          <p className="text-right text-[13px] text-muted">
+            쿠폰 할인 −{formatWon(preview.couponDiscount)}원 · 적립금 사용 −{formatWon(preview.pointsUsed)}원 적용
+          </p>
+        )}
       </section>
 
       {/* 결제수단 — 토스 결제위젯이 그린다 */}

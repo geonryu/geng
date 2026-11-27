@@ -25,10 +25,21 @@ const recipientSchema = z.object({
   memo: z.string().trim().max(100).optional(),
 });
 
+const discountSchema = {
+  memberCouponId: z.uuid().nullable().default(null),
+  points: z.int().min(0).max(100_000_000).default(0),
+};
+
 const startSchema = z.object({
   cartItemIds: z.array(z.uuid()).min(1).max(50),
   recipient: recipientSchema,
   agreed: z.literal(true, { error: "주문 내용 확인 및 결제 진행에 동의해주세요." }),
+  ...discountSchema,
+});
+
+const previewSchema = z.object({
+  cartItemIds: z.array(z.uuid()).min(1).max(50),
+  ...discountSchema,
 });
 
 export type StartCheckoutResult =
@@ -46,7 +57,72 @@ const ORDER_ERRORS: Record<string, string> = {
   option_required: "옵션을 선택해야 하는 상품이 있습니다.",
   sku_missing: "재고 정보가 등록되지 않은 상품이 있습니다. 고객센터로 문의해주세요.",
   out_of_stock: "재고가 부족한 상품이 있습니다. 수량을 줄이거나 다른 옵션을 선택해주세요.",
+  coupon_invalid: "사용할 수 없는 쿠폰입니다.",
+  coupon_used: "이미 사용한 쿠폰입니다.",
+  coupon_expired: "사용 기간이 지난 쿠폰입니다.",
+  coupon_min_order: "쿠폰 최소 주문금액을 채우지 못했습니다.",
+  points_exceed: "사용 가능한 적립금을 넘었습니다.",
 };
+
+export type CheckoutPreview = {
+  itemsAmount: number;
+  shippingAmount: number;
+  couponDiscount: number;
+  pointsUsed: number;
+  totalAmount: number;
+  pointsBalance: number;
+  maxPoints: number;
+  couponError: string | null;
+};
+
+/** 장바구니 항목 id → create_order 입력 형식. RLS 로 본인 장바구니만 읽힌다. */
+async function cartItemsFor(cartItemIds: string[]) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("cart_items")
+    .select("product_id, option_id, quantity")
+    .in("id", cartItemIds);
+  if (error || !data || data.length !== cartItemIds.length) return { supabase, items: null };
+  return {
+    supabase,
+    items: data.map((item) => ({ product_id: item.product_id, option_id: item.option_id, quantity: item.quantity })),
+  };
+}
+
+/** 주문서 금액 미리보기 — create_order 와 같은 DB 계산식(preview_order_amount). 아무것도 확정하지 않는다. */
+export async function previewCheckout(
+  input: z.input<typeof previewSchema>,
+): Promise<{ ok: true; preview: CheckoutPreview } | { ok: false; message: string }> {
+  if (!hasSupabaseEnv()) return { ok: false, message: "데이터베이스가 연결되지 않았습니다." };
+  const member = await getCurrentMember();
+  if (!member) return { ok: false, message: "로그인이 필요합니다." };
+  const parsed = previewSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "입력값을 확인해주세요." };
+
+  const { supabase, items } = await cartItemsFor(parsed.data.cartItemIds);
+  if (!items) return { ok: false, message: "장바구니가 바뀌었습니다. 장바구니에서 다시 주문해주세요." };
+
+  const { data, error } = await supabase.rpc("preview_order_amount", {
+    p_items: items,
+    p_member_coupon_id: parsed.data.memberCouponId,
+    p_points: parsed.data.points,
+  });
+  if (error) return { ok: false, message: ORDER_ERRORS[error.message] ?? "금액을 계산하지 못했습니다." };
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, number | string | null>;
+  return {
+    ok: true,
+    preview: {
+      itemsAmount: Number(row.items_amount),
+      shippingAmount: Number(row.shipping_amount),
+      couponDiscount: Number(row.coupon_discount),
+      pointsUsed: Number(row.points_used),
+      totalAmount: Number(row.total_amount),
+      pointsBalance: Number(row.points_balance),
+      maxPoints: Number(row.max_points),
+      couponError: row.coupon_error ? (ORDER_ERRORS[String(row.coupon_error)] ?? "사용할 수 없는 쿠폰입니다.") : null,
+    },
+  };
+}
 
 export async function startCheckout(input: z.input<typeof startSchema>): Promise<StartCheckoutResult> {
   if (!hasSupabaseEnv()) return { ok: false, message: "데이터베이스가 연결되지 않았습니다." };
@@ -58,24 +134,15 @@ export async function startCheckout(input: z.input<typeof startSchema>): Promise
     const issue = parsed.error.issues[0];
     return { ok: false, message: issue?.message ?? "입력값을 확인해주세요.", field: issue?.path.join(".") };
   }
-  const { cartItemIds, recipient } = parsed.data;
+  const { cartItemIds, recipient, memberCouponId, points } = parsed.data;
 
-  const supabase = await createClient();
-  const { data: items, error: itemsError } = await supabase
-    .from("cart_items")
-    .select("product_id, option_id, quantity")
-    .in("id", cartItemIds);
-  if (itemsError) return { ok: false, message: "장바구니를 불러오지 못했습니다." };
-  if (!items || items.length !== cartItemIds.length) {
-    return { ok: false, message: "장바구니가 바뀌었습니다. 장바구니에서 다시 주문해주세요." };
-  }
+  const { supabase, items } = await cartItemsFor(cartItemIds);
+  if (!items) return { ok: false, message: "장바구니가 바뀌었습니다. 장바구니에서 다시 주문해주세요." };
 
   const { data, error } = await supabase.rpc("create_order", {
-    p_items: items.map((item) => ({
-      product_id: item.product_id,
-      option_id: item.option_id,
-      quantity: item.quantity,
-    })),
+    p_items: items,
+    p_member_coupon_id: memberCouponId,
+    p_points: points,
     p_recipient: {
       name: recipient.name,
       phone: recipient.phone,

@@ -7,10 +7,13 @@ export type AdminRole = "owner" | "operator" | "content" | "cs";
 export type AdminArea =
   | "dashboard"
   | "orders"
+  | "products"
   | "schedules"
   | "inventory"
   | "content"
   | "channels"
+  | "support"
+  | "promotions"
   | "settings";
 
 export const ROLE_LABEL: Record<AdminRole, string> = {
@@ -21,10 +24,10 @@ export const ROLE_LABEL: Record<AdminRole, string> = {
 };
 
 const ROLE_AREAS: Record<AdminRole, AdminArea[]> = {
-  owner: ["dashboard", "orders", "schedules", "inventory", "content", "channels", "settings"],
-  operator: ["dashboard", "orders", "schedules", "inventory", "content", "channels"],
-  content: ["dashboard", "schedules", "content"],
-  cs: ["dashboard", "orders"],
+  owner: ["dashboard", "orders", "products", "schedules", "inventory", "content", "channels", "support", "promotions", "settings"],
+  operator: ["dashboard", "orders", "products", "schedules", "inventory", "content", "channels", "support", "promotions"],
+  content: ["dashboard", "products", "schedules", "content"],
+  cs: ["dashboard", "orders", "support"],
 };
 
 export function canAccess(role: AdminRole, area: AdminArea) {
